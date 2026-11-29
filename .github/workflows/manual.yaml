@@ -7,7 +7,6 @@ on:
       python-version:
         description: 'Choose Python version'
         required: true
-        default: '3.11'
         type: choice
         options:
         - '3.11'
