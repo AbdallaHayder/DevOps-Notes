@@ -1,0 +1,28 @@
+name: Check Terraform Configuration
+
+on : [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: checkout code
+      uses: actions/checkout@v7
+
+    - name: install terraform 
+      uses: hashicorp/setup-terraform@v4
+      with:
+        terraform_version: "1.17.0"
+
+    - name: check formatting
+      run: terraform fmt -check -diff
+      working-directory: CI-CD/task-1
+
+    - name: download AWS provider
+      run: terraform init -backend=false
+      working-directory: CI-CD/task-1
+
+    - name: terraform validate
+      run: terraform validate
+      working-directory: CI-CD/task-1

@@ -1,5 +1,10 @@
 *.log
 
+# Local environment files
+.env
+.env.*
+!.env.example
+
 # Terraform working directories and state
 .terraform/
 *.tfstate
