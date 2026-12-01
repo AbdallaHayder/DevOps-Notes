@@ -12,9 +12,10 @@ This folder contains my CI/CD learning notes and practical assignments.
 | Technology | Purpose |
 |---|---|
 | Git and GitHub | Version control and repository hosting |
-| GitHub Actions | Run automated checks on pushes |
+| GitHub Actions | Run automated checks on pushes and pull requests |
 | Terraform 1.17.0 | Format and validate infrastructure configuration |
 | AWS provider 6.74.0 | Supply the resource definitions used during validation |
+| TFLint | Check additional Terraform rules and best practices |
 
 ## Project Structure
 
@@ -41,13 +42,13 @@ DevOps-Notes/
 
 ### Project Overview
 
-I built a GitHub Actions pipeline that checks Terraform files automatically whenever commits are pushed.
+I built a GitHub Actions pipeline that automatically checks Terraform formatting, configuration validity, and lint rules on pushes and pull requests.
 
 The configuration defines a single AWS VPC. The purpose is to demonstrate automated configuration checks, rather than deploy infrastructure.
 
 **Pipeline:**
 
-Push → Checkout → Set up Terraform → Check formatting → Initialize providers → Validate
+Push or pull request → Checkout → Set up Terraform → Check formatting → Initialize providers → Validate → Install TFLint → Run TFLint
 
 ### 1. Prepare the Terraform Configuration
 
@@ -90,7 +91,7 @@ The workflow is stored at:
 
 [`.github/workflows/terraform-check.yaml`](../.github/workflows/terraform-check.yaml)
 
-It runs on pushes and:
+The initial workflow ran on pushes and performed these steps:
 
 1. Checks out the repository.
 2. Installs Terraform 1.17.0.
@@ -158,6 +159,30 @@ The run history shows the full sequence: passing baseline, intentional failure, 
 
 ![Baseline, failure, and recovery workflow runs](screenshots/task-1-ci-run-history.png)
 
+### 6. Pull Request Checks
+
+I updated the workflow to run on both pushes and pull requests.
+
+I opened pull request #7 from `cicd-task-1` into `main`. The Terraform checks ran automatically and passed.
+
+![Pull request checks passed](screenshots/task-1-pr-checks-pass.png)
+
+[View pull request #7](https://github.com/AbdallaHayder/DevOps-Notes/pull/7)
+
+### 7. Add TFLint Checks
+
+I added TFLint to check additional Terraform rules beyond formatting and validation.
+
+The first run flagged a missing `required_version` declaration in `provider.tf`. Formatting and validation had passed, but TFLint identified this best-practice issue.
+
+![TFLint detected a missing Terraform version requirement](screenshots/task-1-tflint-first-run.png)
+
+I added `required_version = "1.17.0"` inside the configuration's `terraform` block. After committing and pushing the change, TFLint and the other checks passed.
+
+![TFLint passed after adding the version requirement](screenshots/task-1-tflint-pass.png)
+
+The workflow selects which Terraform version CI installs; `required_version` declares which CLI version the configuration accepts.
+
 ### Findings and Lessons Learned
 
 | Finding | What I learned |
@@ -176,7 +201,7 @@ The formatting failure was deliberately introduced to test the pipeline, rather 
 - No AWS resources were provisioned.
 - No `terraform plan` or `terraform apply` was run for this task.
 - Validation does not prove that the infrastructure will deploy successfully or behave as intended.
-- Pull request triggers and TFLint are planned improvements.
+- TFLint checks are implemented using its built-in Terraform rules; no AWS-specific lint plugin is configured.
 
 ---
 
