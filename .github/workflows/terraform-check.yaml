@@ -26,3 +26,10 @@ jobs:
     - name: terraform validate
       run: terraform validate
       working-directory: CI-CD/task-1
+
+    - name: Install TFLint
+      uses: terraform-linters/setup-tflint@v6
+
+    - name: Run TFLint
+      run: tflint
+      working-directory: CI-CD/task-1
