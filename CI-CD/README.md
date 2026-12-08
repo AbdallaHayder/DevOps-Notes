@@ -3,7 +3,7 @@
 This folder contains my CI/CD learning notes and practical assignments.
 
 - **Task 1 — Terraform CI:** automatically check Terraform formatting and configuration validity.
-- **Task 2 — Docker Image Publishing:** build and publish a container image to Docker Hub. Not started yet.
+- **Task 2 — Docker Image Publishing:** build and publish a container image to Docker Hub.
 
 [Learning notes](Notes/) · [GitHub Actions](https://github.com/AbdallaHayder/DevOps-Notes/actions)
 
@@ -12,10 +12,14 @@ This folder contains my CI/CD learning notes and practical assignments.
 | Technology | Purpose |
 |---|---|
 | Git and GitHub | Version control and repository hosting |
-| GitHub Actions | Run automated checks on pushes and pull requests |
+| GitHub Actions | Run automated checks and publish Docker images |
 | Terraform 1.17.0 | Format and validate infrastructure configuration |
 | AWS provider 6.74.0 | Supply the resource definitions used during validation |
 | TFLint | Check additional Terraform rules and best practices |
+| Docker | Build images and run application containers |
+| Docker Hub | Store and distribute container images |
+| Nginx | Serve the HTML webpage inside the container |
+| HTML | Define the webpage’s content and structure |
 
 ## Project Structure
 
@@ -25,13 +29,17 @@ The workflows live at the repository root. Task files, notes, and screenshots ar
 DevOps-Notes/
 ├── .github/
 │   └── workflows/
-│       └── terraform-check.yaml
+│       ├── terraform-check.yaml
+│       └── docker-publish.yaml
 └── CI-CD/
     ├── Notes/
     ├── task-1/
     │   ├── main.tf
     │   ├── provider.tf
     │   └── .terraform.lock.hcl
+    ├── task-2/
+    │   ├── Dockerfile
+    │   └── index.html
     ├── screenshots/
     └── README.md
 ```
@@ -207,4 +215,207 @@ The formatting failure was deliberately introduced to test the pipeline, rather 
 
 ## Task 2 — Docker Image Publishing
 
-Not started yet. Implementation steps, workflow links, screenshots, and lessons will be added as the task progresses.
+### Project Overview
+
+I built a GitHub Actions workflow that packages a simple HTML webpage into an Nginx Docker image.
+
+Pull requests into `main` build the image to check that it builds successfully. Relevant pushes to `main`, including merges, build and publish the image to Docker Hub.
+
+**Pull request:**
+
+Checkout → Build image → Skip authentication and publishing
+
+**Push to main:**
+
+Checkout → Build image → Log in to Docker Hub → Tag image → Push image
+
+### 1. Prepare the HTML Page and Dockerfile
+
+The application files are stored in [`task-2/`](task-2/):
+
+- [`index.html`](task-2/index.html) contains the webpage.
+- [`Dockerfile`](task-2/Dockerfile) packages the webpage with Nginx.
+
+The Dockerfile contains:
+
+```dockerfile
+FROM nginx:latest
+COPY index.html /usr/share/nginx/html/index.html
+```
+
+`FROM` selects the Nginx base image. `COPY` places my webpage at the location Nginx uses for its default page.
+
+### 2. Build and Test Locally
+
+From `CI-CD/task-2/`, I built the image:
+
+```bash
+docker build -t cicd-task-2:local .
+```
+
+- `-t` assigns the image name and tag.
+- `.` selects the current directory as the build context.
+
+I started a container from that image:
+
+```bash
+docker run -d --name cicd-task-2-local -p 8080:80 cicd-task-2:local
+```
+
+- `-d` runs the container in the background.
+- `--name` assigns a container name.
+- `-p 8080:80` maps port `8080` on my VM to port `80` inside the container.
+
+I opened `http://localhost:8080` in my VM’s browser and confirmed that the webpage loaded.
+
+![Webpage running from the locally built image](screenshots/task-2-local-app.png)
+
+After testing, I stopped and removed the test container:
+
+```bash
+docker stop cicd-task-2-local
+docker rm cicd-task-2-local
+```
+
+### 3. Configure Docker Hub and GitHub Credentials
+
+I created the public Docker Hub repository:
+
+[`laviano95/cicd-task-2`](https://hub.docker.com/r/laviano95/cicd-task-2)
+
+I then configured these GitHub Actions repository settings:
+
+| Setting | Type | Purpose |
+|---|---|---|
+| `DOCKERHUB_USERNAME` | Variable | Stores my Docker Hub username, `laviano95` |
+| `DOCKERHUB_TOKEN` | Secret | Stores a Docker Hub personal access token with Read & Write permissions |
+
+The workflow reads these settings when authenticating. The token is not written into the workflow or committed to the repository.
+
+### 4. Automate Building and Publishing
+
+The workflow is stored at:
+
+[`.github/workflows/docker-publish.yaml`](../.github/workflows/docker-publish.yaml)
+
+It triggers on:
+
+- Pull requests targeting `main`.
+- Pushes to `main`.
+
+For either event, changes must affect `CI-CD/task-2/**` or the Docker publishing workflow itself.
+
+The workflow:
+
+1. Checks out the repository.
+2. Builds `cicd-task-2:check` from `CI-CD/task-2`.
+3. Logs in to Docker Hub on pushes to `main`.
+4. Assigns the Docker Hub image tags on pushes to `main`.
+5. Pushes the tagged image on pushes to `main`.
+
+Authentication, tagging, and publishing use this condition:
+
+```yaml
+if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+```
+
+#### Verify the Pull Request Build
+
+I opened [pull request #8](https://github.com/AbdallaHayder/DevOps-Notes/pull/8) from `cicd-task-2` into `main`.
+
+The Docker build passed. Login, tagging, and publishing were skipped, as intended.
+
+![Pull request build passed with publishing steps skipped](screenshots/task-2-pr-build-pass.png)
+
+[View pull request build run](https://github.com/AbdallaHayder/DevOps-Notes/actions/runs/47629428069)
+
+#### Verify Publishing After Merge
+
+After merging the pull request, the push to `main` triggered the publishing workflow. Building, authentication, tagging, and pushing all passed.
+
+![Docker image publishing workflow passed](screenshots/task-2-publish-pass.png)
+
+[View publishing run](https://github.com/AbdallaHayder/DevOps-Notes/actions/runs/47870150364)
+
+### 5. Verify the Published Tags
+
+The workflow assigned two tags to the same image:
+
+| Tag | Purpose |
+|---|---|
+| `latest` | Updated by this workflow to identify its most recently published image |
+| Full commit SHA | Identifies the image built from that particular commit |
+
+For this run, the commit SHA tag was:
+
+```text
+77f01282733e79d20412774a41f8a0e360e60292
+```
+
+Both tags appeared in Docker Hub.
+
+![Latest and commit SHA tags in Docker Hub](screenshots/task-2-dockerhub-tags.png)
+
+A commit SHA tag helps trace an image back to its source code. It is still a Docker tag and can technically be overwritten; it is not the same as an image digest.
+
+### 6. Pull and Test the Published Image
+
+To verify the published image, I downloaded it from Docker Hub using its commit SHA tag:
+
+```bash
+docker pull laviano95/cicd-task-2:77f01282733e79d20412774a41f8a0e360e60292
+```
+
+I checked that it appeared locally:
+
+```bash
+docker images
+```
+
+The pull output showed the same digest as the workflow’s push logs:
+
+```text
+sha256:99295e2c7766c1c2c197e12d5c494726404c7d60aedbef1631dd487a1931c8b8
+```
+
+![Published image downloaded successfully](screenshots/task-2-pull-published-image.png)
+
+I then started a container from the downloaded image:
+
+```bash
+docker run -d --name cicd-task-2-published -p 8081:80 laviano95/cicd-task-2:77f01282733e79d20412774a41f8a0e360e60292
+```
+
+I opened `http://localhost:8081` and confirmed that the webpage loaded.
+
+This tested the image published by GitHub Actions, rather than rebuilding it locally.
+
+![Webpage running from the published image](screenshots/task-2-published-app.png)
+
+After verification, I stopped and removed the container:
+
+```bash
+docker stop cicd-task-2-published
+docker rm cicd-task-2-published
+```
+
+### Findings and Lessons Learned
+
+| Finding | What I learned |
+|---|---|
+| Building and running are separate operations | A successful image build does not prove that the application works when started. |
+| Pull requests and main pushes serve different purposes | Pull requests check the build; pushes to `main` publish the image. |
+| Authentication and image naming work together | Login provides permission; `laviano95/cicd-task-2` identifies the destination repository. |
+| Variables and secrets serve different purposes | The username can be a variable; the access token belongs in a secret. |
+| One image can have multiple tags | `latest` and the commit SHA can point to the same image. |
+| Published images should be verified | Pulling and running the published image confirmed that it served the webpage. |
+| Workflows have independent triggers | My Terraform workflow also ran because it checks all pushes and pull requests without path filters. |
+
+### Scope and Limitations
+
+- The workflow automatically builds and publishes the image to Docker Hub.
+- Pull request checks verify that the image builds; they do not run the application or perform an automated HTTP check.
+- The published image was pulled and tested manually on my VM.
+- The workflow does not deploy or update a running application on a remote server.
+- The Dockerfile uses `nginx:latest`, so future builds may use a different Nginx base image.
+- This task demonstrates automated image delivery; production deployment and monitoring are outside its scope.
